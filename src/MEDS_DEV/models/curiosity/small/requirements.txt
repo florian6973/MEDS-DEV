@@ -1,3 +1,3 @@
-meds-algorithm-curiosity==0.1.6
+meds-algorithm-curiosity @ git+https://github.com/florian6973/meds-algo-curiosity@b7b33286691243accc380ac0e260ff0590f6f837
 # Generation backend of a full run (config.yaml: generation_backend: sglang); not a dependency of the package.
 sglang==0.5.9
