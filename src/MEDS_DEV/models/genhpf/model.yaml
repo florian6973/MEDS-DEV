@@ -28,14 +28,16 @@ steps:
       "--metadata_dir={step_dir}/metadata" \
       "--output_dir={step_dir}/data" \
       "--workers=8" \
+      "--max_event_length=256" \
       "--debug={demo}" \
       "--skip-if-exists"
 
-    timeout --signal=ABRT --kill-after=60 4h genhpf-train \
+    timeout --signal=ABRT --kill-after=60 20h genhpf-train \
       "hydra.run.dir={step_dir}" \
       "dataset.data={step_dir}/data" \
       "checkpoint.save_dir={step_dir}/checkpoints" \
       "common.debug={demo}" \
+      "+model.encoder_max_seq_len=256" \
       "--config-dir={model_dir}" \
       "--config-name=genhpf_train"
 
@@ -49,6 +51,7 @@ steps:
       "checkpoint.load_checkpoint={train_supervised_dir}/checkpoints/checkpoint_best.pt" \
       "dataset.test_subset={split}" \
       "common.debug={demo}" \
+      "+model.encoder_max_seq_len=256" \
       "--config-dir={model_dir}" \
       "--config-name=genhpf_predict"
 
