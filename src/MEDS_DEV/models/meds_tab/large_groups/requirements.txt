@@ -1,0 +1,1 @@
+meds-tab @ git+https://github.com/florian6973/MEDS_Tabular_AutoML.git@8653f23dd393e88aeb6136f6db0af29039a879d8
