@@ -2,6 +2,9 @@ metadata:
   description: >-
     Study task (observation process, not for upstream): Another hospital admission within 1825 days after the discharge. Predicted at every hospital discharge, as the
     new_diagnosis/after_discharge_30d_blackout tasks. A record that ends early is labelled negative.
+  contacts:
+    - name: "Florent Pollet"
+      github_username: "florian6973"
   supported_datasets:
     - INSPIRE
 predicates:
