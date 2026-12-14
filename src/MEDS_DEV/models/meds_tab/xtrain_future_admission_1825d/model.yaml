@@ -1,0 +1,53 @@
+metadata:
+  description: >-
+    Study variant (not for upstream): meds_tab/ensemble (medsboost_mix6, no tuning) trained on the auxiliary study task study_observation/future_admission_1825d (labels extracted with ACES from aux_task.yaml, at every hospital discharge of the train and tuning splits) and scored on the run task's held-out labels, so its AUROC is that of the auxiliary risk score for the run task's outcome.     The features of `meds_tab/large` (every code seen at least 10 times in the training split, tabularized over
+    MEDS-Tab's default windows and aggregations) with MEDS-Tab's bagged `medsboost` ensemble
+    (`model_launcher=medsboost_mix6`): 6 `medsboost` models trained on train+tuning, alternating strongly
+    regularized members and the default ones, each early-stopping on its own 11% of the subjects, with their
+    predicted probabilities averaged.
+  links:
+    - https://arxiv.org/abs/2411.00200
+    - https://github.com/mmcdermott/MEDS_Tabular_AutoML
+  contacts:
+    - name: "Nassim Oufattole"
+      github_username: "Oufattole"
+    - name: "Teya Bergamaschi"
+      github_username: "teyaberg"
+    - name: "Matthew McDermott"
+      github_username: "mmcdermott"
+    - name: "Florent Pollet"
+      github_username: "florian6973"
+profile: supervised
+steps:
+  # Code frequencies over the training split, and the auxiliary task's labels: both independent of the run task,
+  # so shared by every task.
+  preprocess_data: |-
+    meds-tab-describe "input_dir={dataset_dir}/data" "output_dir={step_dir}"
+    aces-cli --multirun cohort_name=future_admission_1825d data=sharded data.standard=meds \
+        "data.root={dataset_dir}/data" "data.shard=$(expand_shards {dataset_dir}/data)" \
+        "config_path={model_dir}/aux_task.yaml" \
+        "output_filepath={step_dir}/aux_labels/\${{data._prefix}}.parquet" "log_dir={step_dir}/aux_labels/.logs"
+
+  # Labels: the auxiliary task's for train and tuning, the run task's for held_out. Then meds_tab/ensemble's
+  # tabularization and training on them.
+  train_supervised: |-
+    mkdir -p {step_dir}/labels
+    cp -r {preprocess_data_dir}/aux_labels/train {preprocess_data_dir}/aux_labels/tuning {step_dir}/labels/
+    cp -r {labels_dir}/held_out {step_dir}/labels/
+    meds-tab-tabularize \
+        "input_dir={dataset_dir}/data" "output_dir={step_dir}" \
+        do_overwrite=False "input_label_dir={step_dir}/labels" \
+        "input_code_metadata_fp={preprocess_data_dir}/metadata/codes.parquet"
+
+    meds-tab-model \
+        model_launcher=medsboost_mix6 \
+        "input_dir={dataset_dir}/data" "output_dir={step_dir}" \
+        "output_model_dir={step_dir}/results" "task_name=null" do_overwrite=False \
+        "input_label_dir={step_dir}/labels" \
+        "input_tabularized_dir={step_dir}/tabularize" \
+        "tabularization.filtered_code_metadata_fp={step_dir}/metadata/codes.parquet"
+
+  # The held-out predictions are the auxiliary model's scores with the run task's labels.
+  predict_supervised: |-
+    LATEST_TRAIN_DIR=$(ls -td {train_supervised_dir}/results/*/ | head -n 1)
+    cp $LATEST_TRAIN_DIR/sweep_results/*/{split}_predictions.parquet {step_dir}/predictions.parquet

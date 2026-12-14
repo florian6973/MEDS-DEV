@@ -1,0 +1,44 @@
+metadata:
+  description: >-
+    Study task (observation process, not for upstream): Any diagnosis outside the target families (see nontarget_diagnosis) between days 30 and 365 after the discharge. Predicted at every hospital discharge, as the
+    new_diagnosis/after_discharge_30d_blackout tasks. A record that ends early is labelled negative.
+  supported_datasets:
+    - INSPIRE
+predicates:
+  hospital_discharge: ???
+  hospital_admission: ???
+  death:
+    code:
+      regex: MEDS_DEATH.*
+  # ICD-10 diagnoses outside the study's target families: all of chapter C (malignant neoplasms, so every cancer
+  # and metastasis target), D00-D49 (in situ, benign and uncertain neoplasms), I26 and I80-I82 (venous
+  # thromboembolism) and S72 (hip fracture) are left out.
+  nontarget_diagnosis:
+    code:
+      regex: "^DIAGNOSIS//ICD//10CM//([ABE-HJ-RT-Z]|D[5-9]|I([013-79]|2[0-57-9]|8[3-9])|S([0-689]|7[013-9]))"
+  # Clinical observations: diagnoses, labs, vitals, medications, operations, anaesthesia, procedures. Administrative
+  # (admission, discharge, transfer), demographic, birth and death codes are not.
+  clinical_event:
+    code:
+      regex: "^(DIAGNOSIS|LAB|VITAL|WARD_VITAL|ICU_VITAL|MEDICATION|OPERATION|ANESTHESIA|PROCEDURE|INFUSION)//"
+trigger: hospital_discharge
+windows:
+  input:
+    start: null
+    end: trigger
+    start_inclusive: true
+    end_inclusive: true
+    index_timestamp: end
+    has:
+      death: (None, 0)
+  gap:
+    start: trigger
+    end: start + 30d
+    start_inclusive: false
+    end_inclusive: true
+  target:
+    start: gap.end
+    end: start + 335d
+    start_inclusive: false
+    end_inclusive: true
+    label: nontarget_diagnosis
