@@ -1,4 +1,4 @@
-meds-algorithm-curiosity @ git+https://github.com/florian6973/meds-algo-curiosity@900eb2b3433e2b86fae8c63083f3ec3e3080cc2f
+meds-algorithm-curiosity @ git+https://github.com/florian6973/meds-algo-curiosity@3359b8c7b84e523fa1629e2f65ee5cb752601796
 # Generation backend of a full run (config.yaml: generation_backend: sglang); not a dependency of the package.
 sglang==0.5.9
 # CUDA toolkit for the kernels SGLang compiles at first use (model.yaml, infer_trajectories: CUDA_HOME). CUDA 13.0:
