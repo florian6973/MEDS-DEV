@@ -1,0 +1,66 @@
+metadata:
+  description: >-
+    Study variant (not for upstream): meds_tab/ensemble (medsboost_mix6, no tuning) trained on the
+    INSPIRE cancer new-diagnosis cohorts (new_diagnosis/after_discharge_30d_blackout: bladder, breast, colorectal, kidney, liver, lung (2190d), non-melanoma skin (1095d), ovarian, pancreatic (730d), prostate and thyroid) stacked, train and tuning splits, labels extracted with ACES from
+    each task's own criteria: one row per (cohort, subject, discharge) with that cohort's label and a one-hot
+    cancer-type feature (11 static columns every tree may use, added by typed_launch.py around meds-tab-model).
+    Held-out rows are the run task's, with its own cancer type, so the run task must be one of the 11 cohorts.
+    The features of `meds_tab/large` (every code seen at least 10 times in the training split, tabularized over
+    MEDS-Tab's default windows and aggregations) with MEDS-Tab's bagged `medsboost` ensemble
+    (`model_launcher=medsboost_mix6`): 6 `medsboost` models trained on train+tuning, alternating strongly
+    regularized members and the default ones, each early-stopping on its own 11% of the subjects, with their
+    predicted probabilities averaged.
+  links:
+    - https://arxiv.org/abs/2411.00200
+    - https://github.com/mmcdermott/MEDS_Tabular_AutoML
+  contacts:
+    - name: "Nassim Oufattole"
+      github_username: "Oufattole"
+    - name: "Teya Bergamaschi"
+      github_username: "teyaberg"
+    - name: "Matthew McDermott"
+      github_username: "mmcdermott"
+    - name: "Florent Pollet"
+      github_username: "florian6973"
+profile: supervised
+steps:
+  # Code frequencies over the training split, and the labels of every pooled cancer cohort on the train and tuning
+  # shards (ACES with the task's own criteria and the dataset's predicates, as meds-dev-task extracts them): both
+  # independent of the run task, so shared by every task. Held-out shards are not labelled here.
+  preprocess_data: |-
+    meds-tab-describe "input_dir={dataset_dir}/data" "output_dir={step_dir}"
+    TASK_DIR={model_dir}/../../../tasks/new_diagnosis/after_discharge_30d_blackout
+    for COHORT in $(echo bladder_cancer_1825d,breast_cancer_1825d,colorectal_cancer_1825d,kidney_cancer_1825d,liver_cancer_1825d,lung_cancer_2190d,non_melanoma_skin_cancer_1095d,ovarian_cancer_1825d,pancreatic_cancer_730d,prostate_cancer_1825d,thyroid_cancer_1825d | tr ',' ' '); do
+      for SHARD in $(expand_shards {dataset_dir}/data | tr ',' ' '); do
+        case "$SHARD" in held_out/*) continue ;; esac
+        aces-cli cohort_name=$COHORT data=sharded data.standard=meds \
+            "data.root={dataset_dir}/data" "data.shard=$SHARD" \
+            "config_path=$TASK_DIR/$COHORT.yaml" "predicates_path={predicates_path}" \
+            "output_filepath={step_dir}/aux_labels/$COHORT/$SHARD.parquet" "log_dir={step_dir}/aux_labels/.logs"
+      done
+    done
+
+  # Labels: the pooled cohorts' for train and tuning (typed), the run task's for held_out. Then
+  # meds_tab/ensemble's tabularization and training on them.
+  train_supervised: |-
+    export MEDS_TAB_POOL_TYPES=11
+    python {model_dir}/../pooled_cancer_any/pool_labels.py --mode typed --cohorts bladder_cancer_1825d,breast_cancer_1825d,colorectal_cancer_1825d,kidney_cancer_1825d,liver_cancer_1825d,lung_cancer_2190d,non_melanoma_skin_cancer_1095d,ovarian_cancer_1825d,pancreatic_cancer_730d,prostate_cancer_1825d,thyroid_cancer_1825d \
+        --aux-dir {preprocess_data_dir}/aux_labels --run-labels {labels_dir} \
+        --task-criteria {task_criteria_path} --data-dir {dataset_dir}/data --out {step_dir}/labels
+    meds-tab-tabularize \
+        "input_dir={dataset_dir}/data" "output_dir={step_dir}" \
+        do_overwrite=False "input_label_dir={step_dir}/labels" \
+        "input_code_metadata_fp={preprocess_data_dir}/metadata/codes.parquet"
+
+    python {model_dir}/typed_launch.py \
+        model_launcher=medsboost_mix6 data_loading_params.cache_matrices=False \
+        "input_dir={dataset_dir}/data" "output_dir={step_dir}" \
+        "output_model_dir={step_dir}/results" "task_name=null" do_overwrite=False \
+        "input_label_dir={step_dir}/labels" \
+        "input_tabularized_dir={step_dir}/tabularize" \
+        "tabularization.filtered_code_metadata_fp={step_dir}/metadata/codes.parquet"
+
+  # The held-out predictions are the pooled model's scores with the run task's labels.
+  predict_supervised: |-
+    LATEST_TRAIN_DIR=$(ls -td {train_supervised_dir}/results/*/ | head -n 1)
+    cp $LATEST_TRAIN_DIR/sweep_results/*/{split}_predictions.parquet {step_dir}/predictions.parquet
