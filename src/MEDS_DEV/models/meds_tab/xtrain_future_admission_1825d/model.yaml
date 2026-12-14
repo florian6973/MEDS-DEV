@@ -23,10 +23,14 @@ steps:
   # so shared by every task.
   preprocess_data: |-
     meds-tab-describe "input_dir={dataset_dir}/data" "output_dir={step_dir}"
-    aces-cli --multirun cohort_name=future_admission_1825d data=sharded data.standard=meds \
-        "data.root={dataset_dir}/data" "data.shard=$(expand_shards {dataset_dir}/data)" \
-        "config_path={model_dir}/aux_task.yaml" \
-        "output_filepath={step_dir}/aux_labels/\${{data._prefix}}.parquet" "log_dir={step_dir}/aux_labels/.logs"
+    # One ACES call per shard, naming each output itself: ACES's own output-name interpolation would be consumed by
+    # OmegaConf when MEDS-DEV loads this file.
+    for SHARD in $(expand_shards {dataset_dir}/data | tr ',' ' '); do
+      aces-cli cohort_name=future_admission_1825d data=sharded data.standard=meds \
+          "data.root={dataset_dir}/data" "data.shard=$SHARD" \
+          "config_path={model_dir}/aux_task.yaml" \
+          "output_filepath={step_dir}/aux_labels/$SHARD.parquet" "log_dir={step_dir}/aux_labels/.logs"
+    done
 
   # Labels: the auxiliary task's for train and tuning, the run task's for held_out. Then meds_tab/ensemble's
   # tabularization and training on them.
