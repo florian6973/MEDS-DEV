@@ -1,0 +1,50 @@
+metadata:
+  description: >-
+    Study variant (not for upstream): meds_tab/xlarge_tuning with every code kept (min_code_inclusion_count 0, min_column_nnz 0) and min_child_samples fixed at 5; Optuna (sampler seed 1) searches learning_rate, num_leaves, goss_other and lambda_l2.     Study variant of meds_tab/large with longer windows and a hyperparameter search (up to 30 Optuna trials, stopped after 10 without a tuning-AUROC gain of 0.001; best trial by tuning AUROC, which also searches the code inclusion threshold from 10 counts): every code seen at least 10 times in the training split is tabularized
+    over MEDS-Tab's default windows plus 90d, 365d and 730d (2h, 12h, 1d, 7d, 30d, 90d, 365d, 730d, and the full history) and aggregations (static
+    presence, code counts and recency, and value sums, minimums and maximums), and a single `medsboost` model
+    (MEDS-Tab's gradient-boosted trees for wide, sparse matrices) is trained with its default hyperparameters.
+  links:
+    - https://arxiv.org/abs/2411.00200
+    - https://github.com/mmcdermott/MEDS_Tabular_AutoML
+  contacts:
+    - name: "Nassim Oufattole"
+      github_username: "Oufattole"
+    - name: "Teya Bergamaschi"
+      github_username: "teyaberg"
+    - name: "Matthew McDermott"
+      github_username: "mmcdermott"
+    - name: "Florent Pollet"
+      github_username: "florian6973"
+profile: supervised
+steps:
+  # Code frequencies over the training split: independent of the task, so shared by every task.
+  preprocess_data: >-
+    meds-tab-describe "input_dir={dataset_dir}/data" "output_dir={step_dir}"
+
+  # Tabularizes the features at the task's prediction times, then trains the model on them.
+  train_supervised: |-
+    meds-tab-tabularize \
+        "input_dir={dataset_dir}/data" "output_dir={step_dir}" \
+        do_overwrite=False "input_label_dir={labels_dir}" \
+        "input_code_metadata_fp={preprocess_data_dir}/metadata/codes.parquet" \
+        "tabularization.window_sizes=[2h,12h,1d,7d,30d,90d,365d,730d,full]" \
+        tabularization.min_code_inclusion_count=0
+
+    meds-tab-model --multirun \
+        "input_dir={dataset_dir}/data" "output_dir={step_dir}" \
+        "output_model_dir={step_dir}/results" "task_name=null" do_overwrite=False \
+        "input_label_dir={labels_dir}" \
+        "input_tabularized_dir={step_dir}/tabularize" \
+        "tabularization.filtered_code_metadata_fp={step_dir}/metadata/codes.parquet" \
+        "tabularization.window_sizes=[2h,12h,1d,7d,30d,90d,365d,730d,full]" \
+        hydra.sweeper.n_trials=30 hydra.sweeper.patience=10 hydra.sweeper.min_delta=0.001 \
+        model_launcher.min_column_nnz=0 \
+        "hydra.sweeper.params={{model_launcher.model.min_child_samples:5,tabularization.min_code_inclusion_count:0}}" \
+        hydra.sweeper.sampler.seed=1 hydra.sweeper.n_jobs=1 delete_below_top_k=1
+
+  # Study only: returns the best trial's TUNING-split predictions, so the scored AUROC is the tuning AUROC.
+  # The sweep copies its best trial (by tuning AUROC), with its predictions, to <results>/<time>/best_trial/.
+  predict_supervised: |-
+    LATEST_TRAIN_DIR=$(ls -td {train_supervised_dir}/results/*/ | head -n 1)
+    cp $LATEST_TRAIN_DIR/best_trial/tuning_predictions.parquet {step_dir}/predictions.parquet
