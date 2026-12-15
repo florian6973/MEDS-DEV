@@ -1,0 +1,67 @@
+metadata:
+  description: >-
+    Study variant (not for upstream): meds_tab/ensemble (medsboost_mix6, no tuning) trained ONCE per dataset on the
+    49 INSPIRE new-diagnosis cohorts of new_diagnosis/after_discharge_30d_blackout (cohorts.txt; labels extracted with
+    ACES from each task's own criteria), stacked: one row per (cohort, subject, discharge) with that cohort's label and a
+    one-hot cohort-type feature (49 static columns every tree may use, added by
+    ../pooled_cancer_typed/typed_launch.py around meds-tab-model). Trained on train and tuning; the held-out rows of
+    every cohort are scored with their own type in the same shared step. A task's predictions are the scores of its
+    own type joined to its held-out labels, so the run task must be one of the 49 cohorts.
+    The features of `meds_tab/large` (every code seen at least 10 times in the training split, tabularized over
+    MEDS-Tab's default windows and aggregations) with MEDS-Tab's bagged `medsboost` ensemble
+    (`model_launcher=medsboost_mix6`): 6 `medsboost` models trained on train+tuning, alternating strongly
+    regularized members and the default ones, each early-stopping on its own 11% of the subjects, with their
+    predicted probabilities averaged.
+  links:
+    - https://arxiv.org/abs/2411.00200
+    - https://github.com/mmcdermott/MEDS_Tabular_AutoML
+  contacts:
+    - name: "Nassim Oufattole"
+      github_username: "Oufattole"
+    - name: "Teya Bergamaschi"
+      github_username: "teyaberg"
+    - name: "Matthew McDermott"
+      github_username: "mmcdermott"
+    - name: "Florent Pollet"
+      github_username: "florian6973"
+profile: supervised
+steps:
+  # Everything that does not depend on the run task, shared by every task: code frequencies over the training split,
+  # every cohort's labels on every shard (ACES, as meds-dev-task extracts them), the stacked typed labels, their
+  # tabularization, the model, and its held-out scores with each row's cohort type.
+  preprocess_data: |-
+    meds-tab-describe "input_dir={dataset_dir}/data" "output_dir={step_dir}"
+    python {model_dir}/extract_cohorts.py --data-dir {dataset_dir}/data \
+        --task-dir {model_dir}/../../../tasks/new_diagnosis/after_discharge_30d_blackout \
+        --predicates {predicates_path} --cohorts-file {model_dir}/cohorts.txt \
+        --out {step_dir}/aux_labels --jobs $(nproc)
+    python {model_dir}/../pooled_cancer_any/pool_labels.py --mode typed --held-out-from-aux \
+        --cohorts @{model_dir}/cohorts.txt --aux-dir {step_dir}/aux_labels \
+        --data-dir {dataset_dir}/data --out {step_dir}/labels
+    meds-tab-tabularize \
+        "input_dir={dataset_dir}/data" "output_dir={step_dir}" \
+        do_overwrite=False "input_label_dir={step_dir}/labels" \
+        "input_code_metadata_fp={step_dir}/metadata/codes.parquet"
+    export MEDS_TAB_POOL_TYPES=$(grep -c . {model_dir}/cohorts.txt)
+    python {model_dir}/../pooled_cancer_typed/typed_launch.py \
+        model_launcher=medsboost_mix6 data_loading_params.cache_matrices=False "prediction_splits=[held_out]" \
+        "input_dir={dataset_dir}/data" "output_dir={step_dir}" \
+        "output_model_dir={step_dir}/results" "task_name=null" do_overwrite=False \
+        "input_label_dir={step_dir}/labels" \
+        "input_tabularized_dir={step_dir}/tabularize" \
+        "tabularization.filtered_code_metadata_fp={step_dir}/metadata/codes.parquet"
+    LATEST_TRAIN_DIR=$(ls -td {step_dir}/results/*/ | head -n 1)
+    python {model_dir}/select_predictions.py attach \
+        --predictions $(ls $LATEST_TRAIN_DIR/sweep_results/*/held_out_predictions.parquet) \
+        --labels {step_dir}/labels --out {step_dir}/held_out_typed_predictions.parquet
+
+  # Nothing to train per task: the model is the shared one.
+  train_supervised: |-
+    echo "meds_tab/pooled_newdx_typed is trained once per dataset in preprocess_data" > {step_dir}/README
+
+  # The run task's held-out scores, from the rows of its own type, with its own labels.
+  predict_supervised: |-
+    python {model_dir}/select_predictions.py select \
+        --predictions {preprocess_data_dir}/held_out_typed_predictions.parquet \
+        --labels {labels_dir} --cohorts-file {model_dir}/cohorts.txt \
+        --task-criteria {task_criteria_path} --split {split} --out {step_dir}/predictions.parquet
