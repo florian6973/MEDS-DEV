@@ -1,0 +1,59 @@
+metadata:
+  description: >-
+    Study variant (not for upstream): meds_tab/ensemble (medsboost_mix6, no tuning) trained on the run task with its
+    "new diagnosis" exclusions relaxed (relax_task.py: no <label>_history in the input window, no <label> in the
+    gap), labels extracted with ACES on the train and tuning shards, so the patients who already had the outcome add
+    their later records of it as positives (the supervision MOTOR's time-to-event pretraining gets). Scored on the run
+    task's own held-out labels. New-diagnosis tasks only.
+    The features of `meds_tab/large` (every code seen at least 10 times in the training split, tabularized over
+    MEDS-Tab's default windows and aggregations) with MEDS-Tab's bagged `medsboost` ensemble
+    (`model_launcher=medsboost_mix6`): 6 `medsboost` models trained on train+tuning, alternating strongly
+    regularized members and the default ones, each early-stopping on its own 11% of the subjects, with their
+    predicted probabilities averaged.
+  links:
+    - https://arxiv.org/abs/2411.00200
+    - https://github.com/mmcdermott/MEDS_Tabular_AutoML
+  contacts:
+    - name: "Nassim Oufattole"
+      github_username: "Oufattole"
+    - name: "Teya Bergamaschi"
+      github_username: "teyaberg"
+    - name: "Matthew McDermott"
+      github_username: "mmcdermott"
+    - name: "Florent Pollet"
+      github_username: "florian6973"
+profile: supervised
+steps:
+  # Code frequencies over the training split: independent of the task, so shared by every task.
+  preprocess_data: >-
+    meds-tab-describe "input_dir={dataset_dir}/data" "output_dir={step_dir}"
+
+  # The relaxed task's labels for train and tuning (one ACES call per shard), the run task's for held_out, then
+  # meds_tab/ensemble's tabularization and training on them.
+  train_supervised: |-
+    python {model_dir}/relax_task.py {task_criteria_path} {step_dir}/relaxed.yaml
+    for SHARD in $(expand_shards {dataset_dir}/data | tr ',' ' '); do
+      case "$SHARD" in held_out/*) continue ;; esac
+      aces-cli cohort_name=relaxed data=sharded data.standard=meds \
+          "data.root={dataset_dir}/data" "data.shard=$SHARD" \
+          "config_path={step_dir}/relaxed.yaml" "predicates_path={predicates_path}" \
+          "output_filepath={step_dir}/labels/$SHARD.parquet" "log_dir={step_dir}/aces_logs"
+    done
+    mkdir -p {step_dir}/labels
+    cp -r {labels_dir}/held_out {step_dir}/labels/
+    meds-tab-tabularize \
+        "input_dir={dataset_dir}/data" "output_dir={step_dir}" \
+        do_overwrite=False "input_label_dir={step_dir}/labels" \
+        "input_code_metadata_fp={preprocess_data_dir}/metadata/codes.parquet"
+
+    meds-tab-model \
+        model_launcher=medsboost_mix6 \
+        "input_dir={dataset_dir}/data" "output_dir={step_dir}" \
+        "output_model_dir={step_dir}/results" "task_name=null" do_overwrite=False \
+        "input_label_dir={step_dir}/labels" \
+        "input_tabularized_dir={step_dir}/tabularize" \
+        "tabularization.filtered_code_metadata_fp={step_dir}/metadata/codes.parquet"
+
+  predict_supervised: |-
+    LATEST_TRAIN_DIR=$(ls -td {train_supervised_dir}/results/*/ | head -n 1)
+    cp $LATEST_TRAIN_DIR/sweep_results/*/{split}_predictions.parquet {step_dir}/predictions.parquet
