@@ -1,0 +1,21 @@
+# motor/lp (demo=false, the sources' defaults) with every DIAGNOSIS code removed from MOTOR's pretraining task set
+# (motor_exclude_code_families; diagnoses stay model inputs). Study only: tests whether MOTOR's edge on new-diagnosis
+# tasks comes from its time-to-event head having the outcome codes as pretraining targets.
+preprocess:
+  motor_exclude_code_families: [DIAGNOSIS]
+pretrain: {}
+finetune: {}
+finetune_predict:
+  uncovered_key_policy: asof
+  unreachable_key_policy: train_prevalence
+embeddings: {}
+probe:
+  uncovered_key_policy: asof
+  unreachable_key_policy: drop
+  standardize: true
+  max_iter: 5000
+  require_convergence: false
+probe_predict:
+  uncovered_key_policy: asof
+  unreachable_key_policy: train_prevalence
+  allow_unconverged: true
