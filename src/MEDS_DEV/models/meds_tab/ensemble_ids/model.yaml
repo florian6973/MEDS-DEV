@@ -1,0 +1,50 @@
+metadata:
+  description: >-
+    Study variant (not for upstream): meds_tab/ensemble plus the largest and latest hadm_id and operation_id of the
+    subject's events at or before each prediction time (id_features.py), appended as static columns by
+    numeric_launch.py. Tests whether MOTOR's INSPIRE edge comes from these identifier columns, which its tokenizer
+    bins into value tokens and meds-tab ignores.
+    The features of `meds_tab/large` (every code seen at least 10 times in the training split, tabularized over
+    MEDS-Tab's default windows and aggregations) with MEDS-Tab's bagged `medsboost` ensemble
+    (`model_launcher=medsboost_mix6`): 6 `medsboost` models trained on train+tuning, alternating strongly
+    regularized members and the default ones, each early-stopping on its own 11% of the subjects, with their
+    predicted probabilities averaged.
+  links:
+    - https://arxiv.org/abs/2411.00200
+    - https://github.com/mmcdermott/MEDS_Tabular_AutoML
+  contacts:
+    - name: "Nassim Oufattole"
+      github_username: "Oufattole"
+    - name: "Teya Bergamaschi"
+      github_username: "teyaberg"
+    - name: "Matthew McDermott"
+      github_username: "mmcdermott"
+    - name: "Florent Pollet"
+      github_username: "florian6973"
+profile: supervised
+steps:
+  # Code frequencies over the training split: independent of the task, so shared by every task.
+  preprocess_data: >-
+    meds-tab-describe "input_dir={dataset_dir}/data" "output_dir={step_dir}"
+
+  # The task's labels with four identifier features per row (id_features.py), tabularized, then meds_tab/ensemble's
+  # training with the time features appended as static columns (numeric_launch.py).
+  train_supervised: |-
+    python {model_dir}/id_features.py --labels {labels_dir} --data-dir {dataset_dir}/data --out {step_dir}/labels
+    meds-tab-tabularize \
+        "input_dir={dataset_dir}/data" "output_dir={step_dir}" \
+        do_overwrite=False "input_label_dir={step_dir}/labels" \
+        "input_code_metadata_fp={preprocess_data_dir}/metadata/codes.parquet"
+
+    export MEDS_TAB_EXTRA_COLUMNS=id_hadm_id_max,id_hadm_id_last,id_operation_id_max,id_operation_id_last
+    python {model_dir}/numeric_launch.py \
+        model_launcher=medsboost_mix6 data_loading_params.cache_matrices=False \
+        "input_dir={dataset_dir}/data" "output_dir={step_dir}" \
+        "output_model_dir={step_dir}/results" "task_name=null" do_overwrite=False \
+        "input_label_dir={step_dir}/labels" \
+        "input_tabularized_dir={step_dir}/tabularize" \
+        "tabularization.filtered_code_metadata_fp={step_dir}/metadata/codes.parquet"
+
+  predict_supervised: |-
+    LATEST_TRAIN_DIR=$(ls -td {train_supervised_dir}/results/*/ | head -n 1)
+    cp $LATEST_TRAIN_DIR/sweep_results/*/{split}_predictions.parquet {step_dir}/predictions.parquet
