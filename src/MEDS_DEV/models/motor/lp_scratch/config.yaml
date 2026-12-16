@@ -1,0 +1,27 @@
+# motor/lp (demo=false settings) without pretraining. Study only: tests whether MOTOR's edge comes from
+# pretraining or from the transformer over its tokenized inputs.
+# Effectively untrained: two optimizer steps inside a 1000-step warmup at lr 1e-5 (lr <= 2e-8), so the
+# representation is the randomly initialized transformer over the same tokens.
+preprocess: {}
+pretrain:
+  max_steps: 2
+  eval_strategy: steps
+  save_strategy: steps
+  eval_steps: 1
+  save_steps: 1
+  early_stopping_patience: 1000
+finetune: {}
+finetune_predict:
+  uncovered_key_policy: asof
+  unreachable_key_policy: train_prevalence
+embeddings: {}
+probe:
+  uncovered_key_policy: asof
+  unreachable_key_policy: drop
+  standardize: true
+  max_iter: 5000
+  require_convergence: false
+probe_predict:
+  uncovered_key_policy: asof
+  unreachable_key_policy: train_prevalence
+  allow_unconverged: true
