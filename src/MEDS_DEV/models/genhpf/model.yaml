@@ -22,12 +22,16 @@ steps:
     export PYTHONFAULTHANDLER=1 PYTHONUNBUFFERED=1
     python {model_dir}/prepare_codes_metadata.py "{dataset_dir}/metadata" "{step_dir}/metadata"
 
+    # 16 workers for real datasets; the demo has too few subjects per shard for that many chunks.
+    WORKERS=16
+    if [ "{demo}" = "True" ]; then WORKERS=4; fi
+
     timeout --signal=ABRT --kill-after=60 30h genhpf-preprocess-meds \
       "{dataset_dir}/data" \
       "--cohort={labels_dir}" \
       "--metadata_dir={step_dir}/metadata" \
       "--output_dir={step_dir}/data" \
-      "--workers=16" \
+      "--workers=$WORKERS" \
       "--max_event_length=256" \
       "--debug={demo}" \
       "--skip-if-exists"
