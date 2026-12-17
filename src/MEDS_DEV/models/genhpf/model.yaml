@@ -22,9 +22,12 @@ steps:
     export PYTHONFAULTHANDLER=1 PYTHONUNBUFFERED=1
     python {model_dir}/prepare_codes_metadata.py "{dataset_dir}/metadata" "{step_dir}/metadata"
 
-    # 16 workers for real datasets; the demo has too few subjects per shard for that many chunks.
+    # 16 workers for real datasets. genhpf-preprocess-meds refuses more workers than subjects in a data shard,
+    # so small datasets (e.g. the public demos) use a single worker.
+    SUBJECTS=$(python -c "import sys, polars as pl; print(pl.read_parquet(sys.argv[1]).height)" \
+      "{dataset_dir}/metadata/subject_splits.parquet")
     WORKERS=16
-    if [ "{demo}" = "True" ]; then WORKERS=4; fi
+    if [ "$SUBJECTS" -lt 1000 ]; then WORKERS=1; fi
 
     timeout --signal=ABRT --kill-after=60 30h genhpf-preprocess-meds \
       "{dataset_dir}/data" \
