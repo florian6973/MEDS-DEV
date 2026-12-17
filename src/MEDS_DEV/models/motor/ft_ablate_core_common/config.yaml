@@ -1,0 +1,27 @@
+# motor/ft (demo=false settings) without pretraining. Study only: the supervised control for MOTOR, the same
+# transformer and head trained end to end on the task from random weights.
+# Pretraining is cut to two steps inside its 1000-step warmup (lr <= 2e-8), so the encoder finetuning starts
+# from is the random initialization.
+preprocess: {}
+pretrain:
+  max_steps: 2
+  eval_strategy: steps
+  save_strategy: steps
+  eval_steps: 1
+  save_steps: 1
+  early_stopping_patience: 1000
+# The finetuning grid is ratios of pretraining_lr (source grid 0.05-0.5 x 1e-5, for a pretrained encoder). From
+# scratch: encoder lr 1e-5 (MOTOR's pretraining lr) and 1e-4, head at the same lr; up to 20 epochs; no refusal
+# when validation loss has not plateaued.
+finetune:
+  pretraining_lr: 1.0e-4
+  lr_ratios: [0.1, 1.0]
+  head_lr_ratios: [1.0]
+  num_epochs: 20
+  require_plateau: false
+finetune_predict:
+  uncovered_key_policy: asof
+  unreachable_key_policy: train_prevalence
+embeddings: {}
+probe: {}
+probe_predict: {}
