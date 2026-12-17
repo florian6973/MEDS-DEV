@@ -32,14 +32,25 @@ steps:
       "--debug={demo}" \
       "--skip-if-exists"
 
-    timeout --signal=ABRT --kill-after=60 20h genhpf-train \
+    # Training time budget: on large cohorts (e.g. MIMIC-IV hospital admissions) GenHPF cannot reach early
+    # stopping within the job's time limit. When the budget runs out (timeout exits 124, or 137 if it had to
+    # kill), keep the best checkpoint so far (saved every epoch, by tuning AUROC) and go on to prediction.
+    timeout --signal=ABRT --kill-after=60 34h genhpf-train \
       "hydra.run.dir={step_dir}" \
       "dataset.data={step_dir}/data" \
       "checkpoint.save_dir={step_dir}/checkpoints" \
       "common.debug={demo}" \
       "+model.encoder_max_seq_len=256" \
       "--config-dir={model_dir}" \
-      "--config-name=genhpf_train"
+      "--config-name=genhpf_train" || {{
+      rc=$?
+      if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then
+        test -f "{step_dir}/checkpoints/checkpoint_best.pt" || exit "$rc"
+        echo "[genhpf] training time budget reached; predicting with checkpoint_best.pt"
+      else
+        exit "$rc"
+      fi
+    }}
 
   predict_supervised: |-
     genhpf-test \
