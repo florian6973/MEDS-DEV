@@ -351,3 +351,12 @@ def test_main_dry_run(results_dir: Path, monkeypatch, capsys):
         main([str(results_dir), "--reason", "new"])
     assert e.value.code == 0
     assert "Dry run" in capsys.readouterr().out
+
+
+def test_model_only_names_a_subfolder_model_by_its_path(tmp_path: Path, model_dir: Path):
+    nested = tmp_path / "MEDS-DEV" / "src" / "MEDS_DEV" / "models" / "my_family" / "ft"
+    shutil.copytree(model_dir, nested)
+    gh = FakeGitHub()
+    code, out = run_submit([], model_dir=nested, github=gh, yes=True)
+    assert code == 0
+    assert gh.opened_prs and gh.opened_prs[0][0] == "my_family/ft"
