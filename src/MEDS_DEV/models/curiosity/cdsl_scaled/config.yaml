@@ -1,0 +1,51 @@
+# Settings of the CDSL scaling study's best run (Curiosity scaling on CDSL, round 4, run dl02: w192 L3, 1.8M
+# non-embedding parameters, 9e15 training FLOPs = ~26 epochs, final tuning loss 0.644, the lowest final loss of the
+# study), exactly as it ran (cosine budget run, stage 1 only), plus SGLang generation as in curiosity/small (fork
+# commit 5f10b591): Triton attention, seeded futures. Sampling settings are the package defaults (100 futures of up
+# to 4,000 tokens), as in the curiosity/small CDSL baseline. vocabulary_size / train_windows are CDSL's data values.
+additional_predicates_file: null
+batch_size: 8
+budget_evaluations: 20
+capacity: 1.0
+checkpoint_dir: null
+context_length: 8192
+device: auto
+downsample_hours: 6.0
+dropout: 0.0
+early_stopping_patience: 2
+extended_context_length: 16384
+extension_epochs: 1.5
+extension_warmup_epochs: 0.007
+fallback_probability: 0.5
+final_lr_ratio: 0.1
+follow_up_days: 365.0
+generation_backend: sglang
+generation_batch_size: null
+gradient_clip: 1.0
+head_dim: 64
+hierarchy_file: null
+horizon_days: 365.0
+learning_rate: 0.0014591499232376997
+max_attempts: 5
+max_epochs: 20
+max_new_tokens: 4000
+min_bucket_observations: 500
+min_code_count: 10
+min_code_share: 1.0e-06
+mlp_ratio: 4
+n_samples: 100
+num_layers: 3
+race_column: race
+reference_heads: 3
+schedule: cosine
+sequences_per_step: 8
+sglang_attention_backend: triton
+sglang_deterministic: true
+sglang_mem_fraction_static: null
+size: small
+temperature: 1.0
+train_flops_budget: 9000000000000000.0
+train_windows: 600
+vocabulary_size: 2379
+warmup_fraction: 0.01
+weight_decay: 0.1
