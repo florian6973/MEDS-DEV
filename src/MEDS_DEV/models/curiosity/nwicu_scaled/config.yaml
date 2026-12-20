@@ -1,0 +1,51 @@
+# Settings of the NWICU scaling study's best run (Curiosity scaling on NWICU, round 2, run sug05: w384 L6, 14M
+# non-embedding parameters, 3e17 training FLOPs = ~14.7 epochs, final tuning loss 1.727, the lowest final loss of the
+# study so far), exactly as it ran (cosine budget run, stage 1 only), plus SGLang generation as in curiosity/cdsl_scaled:
+# Triton attention, seeded futures. Sampling settings are the package defaults (100 futures of up to 4,000 tokens).
+# vocabulary_size / train_windows are NWICU's data values.
+additional_predicates_file: null
+batch_size: 8
+budget_evaluations: 20
+capacity: 1.0
+checkpoint_dir: null
+context_length: 8192
+device: auto
+downsample_hours: 6.0
+dropout: 0.0
+early_stopping_patience: 2
+extended_context_length: 16384
+extension_epochs: 1.5
+extension_warmup_epochs: 0.007
+fallback_probability: 0.5
+final_lr_ratio: 0.1
+follow_up_days: 365.0
+generation_backend: sglang
+generation_batch_size: null
+gradient_clip: 1.0
+head_dim: 64
+hierarchy_file: null
+horizon_days: 365.0
+learning_rate: 0.0008678096756630989
+max_attempts: 5
+max_epochs: 20
+max_new_tokens: 4000
+min_bucket_observations: 500
+min_code_count: 10
+min_code_share: 1.0e-06
+mlp_ratio: 4
+n_samples: 100
+num_layers: 6
+race_column: race
+reference_heads: 6
+schedule: cosine
+sequences_per_step: 8
+sglang_attention_backend: triton
+sglang_deterministic: true
+sglang_mem_fraction_static: null
+size: small
+temperature: 1.0
+train_flops_budget: 3.0e+17
+train_windows: 7450
+vocabulary_size: 9931
+warmup_fraction: 0.01
+weight_decay: 0.1
