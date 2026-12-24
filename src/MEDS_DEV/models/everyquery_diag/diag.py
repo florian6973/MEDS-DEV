@@ -90,6 +90,12 @@ frames = [l.strip()[:200] for l in log.read_text(errors="replace").splitlines()
 summary_b.append(f"[diag] child error/frame lines (last 12): {frames[-12:]}")
 
 print("=" * 30 + " DIAGNOSTIC SUMMARY " + "=" * 30, flush=True)
-for line in summary_a + summary_b:
-    print(line, flush=True)
+for line in summary_a + summary_b[:1]:
+    print(line[:300], flush=True)
+# One short line per item: the log reader truncates long lines.
+child = log.read_text(errors="replace").splitlines()
+for l in [l for l in child if "Running stage" in l or "stage" in l.lower() and "Running" in l][-6:]:
+    print("[diag] stage:", l.split(" - ")[-1][-150:], flush=True)
+for l in frames[-14:]:
+    print("[diag] frame:", l[-180:], flush=True)
 sys.exit(1)  # stop here: this is not a model
