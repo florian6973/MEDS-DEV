@@ -16,5 +16,6 @@ holds one dataset's study result, and each dataset's runs use the commit that ho
 |---|---|---|---|---|
 | MIMIC-IV | 1e18 (cap) | w512 L8, 34M | ~1.3 | 0.828 |
 | CDSL | 9e15 (loss stops improving past it) | w192 L3, 1.8M | ~26 | 0.644 |
+| NWICU | 1e18 (cap) | w576 L9, 48M (the study's fit at 1e18, extrapolated) | ~19.7 | not measured |
 
 `vocabulary_size` and `train_windows` are left empty: pretrain reads them from the data.
