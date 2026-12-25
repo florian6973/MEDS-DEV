@@ -110,6 +110,14 @@ def main(argv: list[str]) -> None:
     decision = plan(shard_sizes(dataset_dir), budget)
     write_config(base_config, out_config, decision)
     print(f"shard_plan: {json.dumps(decision)}", flush=True)
+    import pyarrow.parquet as pq
+    shards = [f for f in sorted((dataset_dir / "data").rglob("*.parquet")) if not any(p.startswith(".") for p in f.relative_to(dataset_dir).parts)]
+    stats = []
+    for f in shards:
+        md = pq.ParquetFile(f).metadata
+        stats.append((sum(md.row_group(i).total_byte_size for i in range(md.num_row_groups)), md.num_rows, md.num_columns))
+    big = max(stats)
+    print(f"shard_bytes: largest_uncompressed_GB={big[0]/1e9:.2f} rows={big[1]} columns={big[2]} total_GB={sum(s[0] for s in stats)/1e9:.1f} bytes_per_row={big[0]/max(big[1],1):.0f}", flush=True)
 
 
 if __name__ == "__main__":  # pragma: no cover
