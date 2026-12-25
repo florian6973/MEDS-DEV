@@ -24,7 +24,7 @@ steps:
   # A demo run uses one polars thread: with more, EveryQuery's preprocessing needs about 15 GB of memory on
   # the eICU demo (5 GB with one), which is more than a standard CI machine has.
   preprocess_data: |-
-    python {model_dir}/diag.py "{dataset_dir}" "{predicates_path}" "{step_dir}" "{model_dir}/full_config_reshard.yaml"
+    python {model_dir}/shard_plan.py "{dataset_dir}" "{model_dir}/full_config.yaml" "{step_dir}/config.yaml" 1000000000000; exit 1
 
   # Self-supervised: samples query sequences on the train and tuning splits, then trains the model.
   pretrain: |-
