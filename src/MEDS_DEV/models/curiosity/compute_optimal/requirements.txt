@@ -1,4 +1,4 @@
-meds-algorithm-curiosity==0.1.10
+meds-algorithm-curiosity==0.1.11
 # Generation backend of a full run (config.yaml: generation_backend: sglang); not a dependency of the package.
 sglang==0.5.9
 # CUDA toolkit for the kernels SGLang compiles at first use (model.yaml, infer_trajectories: CUDA_HOME). CUDA 13.0:

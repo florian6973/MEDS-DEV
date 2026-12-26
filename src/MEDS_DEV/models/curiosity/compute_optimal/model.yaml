@@ -38,6 +38,9 @@ steps:
 
   # Samples futures from each held-out prediction time's history (the task's keys only; no label is read). This step
   # cannot see {split}: futures are generated for held_out, the split MEDS-DEV predicts by default.
+  # The task files set how far futures are generated (curiosity >= 0.1.11, horizon_from_task): to the furthest fixed
+  # offset after the prediction time that the task's windows reach (at least horizon_days = 365), and they let the
+  # step fail in seconds when the vocabulary cannot express the task. Generation never sees labels.
   infer_trajectories: |-
     # SGLang, FlashInfer and Triton write kernel caches under $HOME at import; on clusters HOME may be read-only.
     export HOME=$(mktemp -d)
@@ -54,7 +57,7 @@ steps:
     export LD_LIBRARY_PATH=$CU13/lib:$LD_LIBRARY_PATH
     CONFIG=$([ "{demo}" = "True" ] && echo "{model_dir}/demo_config.yaml" || echo "{model_dir}/config.yaml")
     if [ -n "{model_config}" ]; then CONFIG="{model_config}"; fi
-    curiosity-meds infer_trajectories --profile zero_shot_materialized         "input_data_dir={preprocess_data_dir}/data" "input_pretrained_algorithm_dir={pretrain_dir}/pretrained"         "external_index_dir={labels_dir}" "splits=[held_out]" "output_trajectories_dir={step_dir}/trajectories"         "config_file=$CONFIG"
+    curiosity-meds infer_trajectories --profile zero_shot_materialized         "input_data_dir={preprocess_data_dir}/data" "input_pretrained_algorithm_dir={pretrain_dir}/pretrained"         "external_index_dir={labels_dir}" "splits=[held_out]" "output_trajectories_dir={step_dir}/trajectories"         "external_task_criteria_file={task_criteria_path}" "external_predicates_file={predicates_path}"         "config_file=$CONFIG"
 
   # Evaluates the task's ACES criteria on history plus each future. The labels are only attached to the
   # predictions, for evaluation, after the probabilities are final.
